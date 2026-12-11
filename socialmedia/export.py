@@ -1142,7 +1142,9 @@ def build_posts(event, request=None):
         try:
             active_tickets = list(
                 event.products.filter(
-                    Q(category__isnull=True) | Q(category__is_addon=False), active=True
+                    Q(category__isnull=True, hide_without_voucher=False)
+                    | Q(category__is_addon=False),
+                    active=True,
                 )[:5]
             )
         except Exception as exc:

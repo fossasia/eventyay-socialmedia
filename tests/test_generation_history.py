@@ -225,6 +225,9 @@ def test_ticket_announcements_include_uncategorized_standard_products(event, org
         )
         event.products.create(name="Lunch add-on", category=addons, default_price=5)
         event.products.create(name="Inactive ticket", active=False, default_price=30)
+        event.products.create(
+            name="Voucher-only ticket", hide_without_voucher=True, default_price=40
+        )
 
         posts = build_posts(event)
 
