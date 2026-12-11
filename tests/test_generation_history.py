@@ -206,3 +206,32 @@ def test_regeneration_after_failed_multi_provider_publish(
             assert post.scheduled_at == original[1] + timedelta(days=3)
             assert b"Revised schedule copy" in response.content
         assert SocialMediaPost.objects.filter(event=event).count() == 1
+
+
+@pytest.mark.django_db
+def test_ticket_announcements_include_uncategorized_standard_products(event, organizer):
+    from socialmedia.export import build_posts
+
+    with scope(organizer=organizer, event=event):
+        for content_type in ("cfp", "speaker", "session", "schedule"):
+            event.settings.set(f"socialmedia_{content_type}_enabled", False)
+        standard = event.categories.create(name="Standard")
+        addons = event.categories.create(name="Extras", is_addon=True)
+        uncategorized = event.products.create(
+            name="General admission", default_price=10
+        )
+        categorized = event.products.create(
+            name="Standard ticket", category=standard, default_price=20
+        )
+        event.products.create(name="Lunch add-on", category=addons, default_price=5)
+        event.products.create(name="Inactive ticket", active=False, default_price=30)
+        event.products.create(
+            name="Voucher-only ticket", hide_without_voucher=True, default_price=40
+        )
+
+        posts = build_posts(event)
+
+    assert {post["id"] for post in posts if post["type"] == "ticket"} == {
+        f"ticket_{uncategorized.pk}",
+        f"ticket_{categorized.pk}",
+    }
