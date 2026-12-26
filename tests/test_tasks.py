@@ -34,7 +34,7 @@ def test_publish_scheduled_posts_reads_due_posts_once(event, settings):
     due = now() - timedelta(minutes=5)
     with scope(event=event):
         event.settings.set("socialmedia_auto_publish", False)
-        later, first, _, second = [
+        later, first, _, second = (
             SocialMediaPost.objects.create(
                 event=event,
                 post_type="cfp",
@@ -50,7 +50,7 @@ def test_publish_scheduled_posts_reads_due_posts_once(event, settings):
                 ("cfp_3_telegram", due, False),
                 ("cfp_4_telegram", due, True),
             )
-        ]
+        )
 
     with (
         patch("socialmedia.tasks.publish_single_post") as publish,
