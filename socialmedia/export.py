@@ -5,6 +5,7 @@ import re
 from datetime import timedelta
 
 import pytz
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.timezone import is_naive, make_aware
 
@@ -1140,7 +1141,11 @@ def build_posts(event, request=None):
         tkt_waves = _get_wave_configs(event, "ticket", 5)
         try:
             active_tickets = list(
-                event.products.filter(active=True, category__is_addon=False)[:5]
+                event.products.filter(
+                    Q(category__isnull=True, hide_without_voucher=False)
+                    | Q(category__is_addon=False),
+                    active=True,
+                )[:5]
             )
         except Exception as exc:
             logger.warning("Error querying active tickets: %s", exc)
