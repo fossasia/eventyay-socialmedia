@@ -1,7 +1,9 @@
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils.timezone import now
 from django_scopes import scope
 
@@ -14,6 +16,57 @@ from socialmedia.providers.base import PublishingError
 from socialmedia.providers.mastodon import MastodonProvider
 from socialmedia.providers.telegram import TelegramProvider
 from socialmedia.signals import publish_scheduled_posts
+
+
+@pytest.mark.django_db
+def test_publish_scheduled_posts_empty_queue(django_assert_num_queries):
+    with patch("socialmedia.tasks.publish_single_post") as publish:
+        with django_assert_num_queries(1):
+            publish_scheduled_posts(sender=None)
+
+    assert publish.mock_calls == []
+
+
+@pytest.mark.django_db
+def test_publish_scheduled_posts_reads_due_posts_once(event, settings):
+    settings.CELERY_TASK_ALWAYS_EAGER = False
+    settings.CELERY_ALWAYS_EAGER = False
+    due = now() - timedelta(minutes=5)
+    with scope(event=event):
+        event.settings.set("socialmedia_auto_publish", False)
+        later, first, _, second = (
+            SocialMediaPost.objects.create(
+                event=event,
+                post_type="cfp",
+                entity_id=entity_id,
+                scheduled_at=scheduled_at,
+                post_text="Call for proposals",
+                status=SocialMediaPostStatus.SCHEDULED,
+                is_pinned=pinned,
+            )
+            for entity_id, scheduled_at, pinned in (
+                ("cfp_1_telegram", due + timedelta(minutes=1), True),
+                ("cfp_2_mastodon", due, True),
+                ("cfp_3_telegram", due, False),
+                ("cfp_4_telegram", due, True),
+            )
+        )
+
+    with (
+        patch("socialmedia.tasks.publish_single_post") as publish,
+        CaptureQueriesContext(connection) as queries,
+    ):
+        publish_scheduled_posts(sender=None)
+
+    assert publish.mock_calls == [
+        call.apply_async(args=[first.pk, "mastodon"]),
+        call.apply_async(args=[second.pk, "telegram"]),
+        call.apply_async(args=[later.pk, "telegram"]),
+    ]
+    post_queries = [
+        q["sql"] for q in queries if SocialMediaPost._meta.db_table in q["sql"]
+    ]
+    assert len(post_queries) == 1
 
 
 @pytest.mark.django_db

@@ -221,7 +221,7 @@ def publish_scheduled_posts(sender, **kwargs):
         .order_by("scheduled_at", "pk")
     )
 
-    count = due_posts.count()
+    count = len(due_posts)
     if count > 0:
         logger.info(
             "Social media periodic runner found %d due post(s) to process.", count
